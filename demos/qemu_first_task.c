@@ -50,7 +50,7 @@ int main()
 	uint32_t result = 0;
 
 	for (unsigned int i = 0; i < len; ++i) {
-		result |= (t1[i] >> 1) + (~t2[i] >> 1);
+		result ^= (t1[i] >> 1) + (~t2[i] >> 1);
 	}
 
 	printf("Result: %u\n", result);
