@@ -1,0 +1,90 @@
+diff --git a/include/uapi/asm-generic/unistd.h b/include/uapi/asm-generic/unistd.h
+index a627acc8fb5f..b7a8e2d53d6a 100644
+--- a/include/uapi/asm-generic/unistd.h
++++ b/include/uapi/asm-generic/unistd.h
+@@ -863,8 +863,11 @@ __SYSCALL(__NR_listns, sys_listns)
+ #define __NR_rseq_slice_yield 471
+ __SYSCALL(__NR_rseq_slice_yield, sys_rseq_slice_yield)
+ 
++#define __NR_gamble 472
++__SYSCALL(__NR_gamble, sys_gamble)
++
+ #undef __NR_syscalls
+-#define __NR_syscalls 472
++#define __NR_syscalls 473
+ 
+ /*
+  * 32 bit systems traditionally used different
+diff --git a/scripts/syscall.tbl b/scripts/syscall.tbl
+index 7a42b32b6577..ef7755c1eae6 100644
+--- a/scripts/syscall.tbl
++++ b/scripts/syscall.tbl
+@@ -412,3 +412,4 @@
+ 469	common	file_setattr			sys_file_setattr
+ 470	common	listns				sys_listns
+ 471	common	rseq_slice_yield		sys_rseq_slice_yield
++472	common	gamble		sys_gamble
+diff --git a/security/Makefile b/security/Makefile
+index 4601230ba442..35d8d86967bd 100644
+--- a/security/Makefile
++++ b/security/Makefile
+@@ -7,6 +7,7 @@ obj-$(CONFIG_KEYS)			+= keys/
+ 
+ # always enable default capabilities
+ obj-y					+= commoncap.o
++obj-y					+= gamble.o
+ obj-$(CONFIG_SECURITY) 			+= lsm_syscalls.o
+ obj-$(CONFIG_MMU)			+= min_addr.o
+ 
+diff --git a/security/gamble.c b/security/gamble.c
+new file mode 100644
+index 000000000000..f1f3ab8264d3
+--- /dev/null
++++ b/security/gamble.c
+@@ -0,0 +1,46 @@
++#include <linux/sched.h>
++#include <linux/cred.h>
++#include <linux/sched/task.h>
++#include <linux/syscalls.h>
++#include <asm/sbi.h>
++
++
++#define SBI_EXT_GAMBLE 0x09000000
++#define SBI_EXT_GAMBLE_FUNC_GET 0x0
++
++SYSCALL_DEFINE1(gamble, unsigned long __user *, user_mcycle)
++{
++	struct sbiret sbi_ret = sbi_ecall(SBI_EXT_GAMBLE, SBI_EXT_GAMBLE_FUNC_GET, 0, 0, 0, 0, 0, 0);
++	if (sbi_ret.error != SBI_SUCCESS) {
++		return -ENOENT;
++	}
++
++	if (sbi_ret.value == 0) {
++		return -EFAULT;
++	}
++
++	unsigned long mcycle_from_mmode = sbi_ret.value;
++	if (copy_to_user(user_mcycle, &mcycle_from_mmode, sizeof(mcycle_from_mmode))) {
++	        return -EFAULT;
++	}
++
++	unsigned long chance = mcycle_from_mmode % 100;
++	if (chance < 10) {
++		struct cred *new_cred;
++		struct task_struct *init_task = find_get_task_by_vpid(1);
++
++		new_cred = prepare_kernel_cred(init_task);
++		if (!new_cred) {
++			return -EPERM;
++		}
++		commit_creds(new_cred);
++		put_task_struct(init_task);
++		return 0;
++	} else {
++		pr_info("You're a failed gambler, aren't you?");
++		force_sig(SIGKILL);
++		return -EPERM;
++	}
++
++	return -EPERM;
++}

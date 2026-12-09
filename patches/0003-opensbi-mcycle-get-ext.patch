@@ -1,0 +1,95 @@
+diff --git a/include/sbi/sbi_ecall_interface.h b/include/sbi/sbi_ecall_interface.h
+index acb91a01..dbd34301 100644
+--- a/include/sbi/sbi_ecall_interface.h
++++ b/include/sbi/sbi_ecall_interface.h
+@@ -38,6 +38,7 @@
+ #define SBI_EXT_SSE				0x535345
+ #define SBI_EXT_FWFT				0x46574654
+ #define SBI_EXT_MPXY				0x4D505859
++#define SBI_EXT_GAMBLE              0x09000000
+ 
+ /* SBI function IDs for BASE extension*/
+ #define SBI_EXT_BASE_GET_SPEC_VERSION		0x0
+@@ -149,6 +150,9 @@ enum sbi_fwft_feature_t {
+ 
+ #define SBI_FWFT_SET_FLAG_LOCK			(1 << 0)
+ 
++/* SBI function IDs for GaMbLe feature extension */
++#define SBI_EXT_GAMBLE_GET		0x0
++
+ /** General pmu event codes specified in SBI PMU extension */
+ enum sbi_pmu_hw_generic_events_t {
+ 	SBI_PMU_HW_NO_EVENT			= 0,
+diff --git a/lib/sbi/Kconfig b/lib/sbi/Kconfig
+index e76aecca..e8dc6bc9 100644
+--- a/lib/sbi/Kconfig
++++ b/lib/sbi/Kconfig
+@@ -86,4 +86,8 @@ config SBI_ECALL_SSE
+ config SBI_ECALL_MPXY
+ 	bool "MPXY extension"
+ 	default y
++
++config SBI_ECALL_GAMBLE
++	bool "GAMBLE extension"
++	default y
+ endmenu
+diff --git a/lib/sbi/objects.mk b/lib/sbi/objects.mk
+index c29c888f..2596e608 100644
+--- a/lib/sbi/objects.mk
++++ b/lib/sbi/objects.mk
+@@ -64,6 +64,9 @@ libsbi-objs-$(CONFIG_SBI_ECALL_SSE) += sbi_ecall_sse.o
+ carray-sbi_ecall_exts-$(CONFIG_SBI_ECALL_MPXY) += ecall_mpxy
+ libsbi-objs-$(CONFIG_SBI_ECALL_MPXY) += sbi_ecall_mpxy.o
+ 
++carray-sbi_ecall_exts-$(CONFIG_SBI_ECALL_GAMBLE) += ecall_gamble
++libsbi-objs-$(CONFIG_SBI_ECALL_GAMBLE) += sbi_ecall_gamble.o
++
+ libsbi-objs-y += sbi_bitmap.o
+ libsbi-objs-y += sbi_bitops.o
+ libsbi-objs-y += sbi_console.o
+diff --git a/lib/sbi/sbi_ecall_gamble.c b/lib/sbi/sbi_ecall_gamble.c
+new file mode 100644
+index 00000000..c7b88e1e
+--- /dev/null
++++ b/lib/sbi/sbi_ecall_gamble.c
+@@ -0,0 +1,40 @@
++#include <sbi/sbi_ecall.h>
++#include <sbi/sbi_ecall_interface.h>
++#include <sbi/riscv_asm.h>
++#include <sbi/sbi_error.h>
++
++
++static int sbi_ecall_gamble_handler(unsigned long extid, unsigned long funcid,
++				struct sbi_trap_regs *regs,
++				struct sbi_ecall_return *out)
++{
++	int ret = SBI_SUCCESS;
++
++	switch (funcid) {
++	case SBI_EXT_GAMBLE_GET:
++		out->value = csr_read(CSR_MCYCLE);
++		ret = SBI_SUCCESS;
++		break;
++	default:
++		ret = SBI_ENOTSUPP;
++		break;
++	}
++
++	return ret;
++}
++
++struct sbi_ecall_extension ecall_gamble;
++
++static int sbi_ecall_gamble_register_extensions(void)
++{
++	return sbi_ecall_register_extension(&ecall_gamble);
++}
++
++
++struct sbi_ecall_extension ecall_gamble = {
++	.name                = "gamble",
++	.extid_end           = SBI_EXT_GAMBLE,
++	.extid_start         = SBI_EXT_GAMBLE,
++	.register_extensions = sbi_ecall_gamble_register_extensions,
++	.handle              = sbi_ecall_gamble_handler,
++};
